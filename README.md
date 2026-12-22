@@ -57,4 +57,4 @@ Individuelle Schulung und Einweisung in die Nutzung des Aktenviewers online oder
 ## Anbieterkennzeichnung
 [Kontaktdaten / Impressum des Softwareanbieters](https://openxjv.de/impressum.html)
 
-2026-04-19 Björn Seipel
+2026-12-22 Björn Seipel
