@@ -13,6 +13,7 @@ data into formatted HTML for display in the UI.
 
 from typing import Dict, List, Any, Optional, Union
 from .helpers import TextObject
+from .safe_html import escaped_display_data
 
 
 class XJustizDisplayRenderer:
@@ -25,7 +26,12 @@ class XJustizDisplayRenderer:
     in Qt web engine widgets.
 
     Attribute:
-        akte: The current case file (Akte) object containing all case data
+        akte: HTML-escaped copy of the display data of the case file
+            (grunddaten, beteiligtenverzeichnis, rollenverzeichnis,
+            erweiterungen, termine). Since 0.9.9 every value from the XML is
+            escaped exactly once here; all methods build HTML only from this
+            copy. Callers that pass data into the render_* helpers must take
+            it from ``renderer.akte`` as well, never from the raw Akte.
     """
 
     def __init__(self, akte: Any) -> None:
@@ -36,7 +42,7 @@ class XJustizDisplayRenderer:
             akte: The case file object containing grunddaten, beteiligtenverzeichnis,
                   rollenverzeichnis, and other case-related data
         """
-        self.akte = akte
+        self.akte = escaped_display_data(akte)
 
     def render_instances_view(self) -> str:
         """
@@ -53,7 +59,7 @@ class XJustizDisplayRenderer:
         """
         try:
             if self.akte.erweiterungen.get('openXJV_instanzdaten_klartext'):
-                return self.akte.erweiterungen['openXJV_instanzdaten_klartext']['text']
+                return self.akte.erweiterungen['openXJV_instanzdaten_klartext']['text'].replace('\n', '<br>')
         except AttributeError:
             pass
 
@@ -782,7 +788,7 @@ class XJustizDisplayRenderer:
         """
         try:
             if self.akte.erweiterungen.get('openXJV_beteiligung_klartext'):
-                return self.akte.erweiterungen['openXJV_beteiligung_klartext']['text']
+                return self.akte.erweiterungen['openXJV_beteiligung_klartext']['text'].replace('\n', '<br>')
         except AttributeError:
             pass
 

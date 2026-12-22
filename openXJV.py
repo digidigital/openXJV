@@ -111,6 +111,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QSplashScreen,
     QStyledItemDelegate,
+    QStackedWidget,
 )
 
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -158,6 +159,8 @@ from openxjv.parsers import (
 from openxjv.validators import XSDValidatorDialog
 from openxjv.ui.maintenance_dialog import MaintenanceTokenDialog
 from openxjv.ui.maintenance_banner import MaintenanceBanner
+from openxjv.ui.preview_view import PreviewView
+from openxjv.ui.safe_html import harden_text_edit
 from openxjv.utils.maintenance_token import is_token_valid, check_token_from_env
 # KI-Module werden lazy beim ersten Öffnen des KI-Labors geladen,
 # damit llama_cpp nicht schon beim App-Start initialisiert wird.
@@ -521,14 +524,35 @@ class UI(QMainWindow, Ui_MainWindow):
         )
         self.pdf_viewer = PDFViewerWidget(config=pdf_config)
 
-        # Ersetze das alte browser-Widget im Splitter durch das neue PDFViewerWidget
+        # Abgeschottete Vorschau für alle anderen Anhänge (HTML, XML, Text, Bilder).
+        # Eigenes Profil ohne
+        # JavaScript, ohne Dateizugriff und ohne Netz - siehe openxjv/ui/preview_view.py.
+        # Bis 0.9.8 wurden diese Dateien in der Web-Ansicht von PDF.js angezeigt
+        # (JavaScript und Dateizugriff an) - präparierte Anhänge konnten so
+        # lokale Dateien lesen und versenden.
+        self.preview_view = PreviewView(open_external=open_url)
+
+        # Rich-Text-Felder mit Werten aus der Nachricht laden keine Ressourcen
+        # (Bilder, Stylesheets) nach - siehe openxjv/ui/safe_html.py
+        for text_edit in (self.instanzenText, self.beteiligteText,
+                          self.terminDetailView, self.metadatenText):
+            harden_text_edit(text_edit)
+
+        # PDF.js und Vorschau teilen sich den Platz im Splitter
+        self.viewerStack = QStackedWidget()
+        self.viewerStack.addWidget(self.pdf_viewer)
+        self.viewerStack.addWidget(self.preview_view)
+        self.viewerStack.setCurrentWidget(self.pdf_viewer)
+
+        # Ersetze das alte browser-Widget im Splitter durch den Viewer-Stapel
         old_browser = self.browser
         old_browser_index = self.splitter_9.indexOf(old_browser)
-        self.splitter_9.replaceWidget(old_browser_index, self.pdf_viewer)
+        self.splitter_9.replaceWidget(old_browser_index, self.viewerStack)
         old_browser.deleteLater()
 
-        # Verwende das interne QWebEngineView für Nicht-PDF-Dateien und Chromium-Modus
-        self.browser = self.pdf_viewer.backend.web_view
+        # self.browser bezeichnet ab 0.9.9 die abgeschottete Vorschau,
+        # nicht mehr die Web-Ansicht von PDF.js
+        self.browser = self.preview_view
 
         # Verbinde PDF-Viewer Signale
         self.pdf_viewer.error_occurred.connect(lambda msg: self.statusBar.showMessage(msg))
@@ -537,11 +561,6 @@ class UI(QMainWindow, Ui_MainWindow):
         self.splitter_9.setStretchFactor(0, 1)  # Linke Seite (Dokumentenliste)
         self.splitter_9.setStretchFactor(1, 1)  # Rechte Seite (PDF-Viewer)
 
-        # Browser-Einstellungen für Nicht-PDF-Inhalte (Bilder, HTML, etc.)
-        self.browser.settings().setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, True)
-        self.browser.settings().setAttribute(QWebEngineSettings.WebAttribute.ErrorPageEnabled, False)
-        self.browser.settings().setAttribute(QWebEngineSettings.WebAttribute.NavigateOnDropEnabled, False)
-                      
         ###set toolbarButtonwidth###        
         for child in self.toolBar.children():
             if child.__class__.__name__ == 'QToolButton':
@@ -585,7 +604,6 @@ class UI(QMainWindow, Ui_MainWindow):
         )
 
         # viewerPaths no longer needed - pdfjs_viewer handles PDF.js paths internally
-        # Chromium mode uses direct file:// URLs            
         
         ###Spalten/Sortierreihenfolge für die Anzeige in der Dokumentenansicht###
         self.docTableAttributes = [
@@ -687,9 +705,6 @@ class UI(QMainWindow, Ui_MainWindow):
         else:
             self.actionMaintenance_Token.setVisible(False)
             
-        #TODO: In späterer Version entfernen
-        ####Chromium als PDF-Viewer verbergen (Deprecated)####
-        self.actionChromium.setVisible(False) 
           
         # Bessere Lesbarkeit inaktiver items unter Windows 10 / 11
         if sys.platform.lower().startswith('win'):
@@ -736,8 +751,6 @@ class UI(QMainWindow, Ui_MainWindow):
         #########self.favoriteniew##########
         self.favorites = list()
 
-        #########self.favoriteniew##########
-        self.downloadFolder = ''
         
         #######Lade Browser-Verlauf ##### 
         self.browsingHistory = self.__loadHistory()
@@ -783,10 +796,8 @@ class UI(QMainWindow, Ui_MainWindow):
         self.actionZuruecksetzen.triggered.connect(self.__resetSettings)   
         self.actionnativ.triggered.connect(self.__viewerSwitch)
         self.actionPDF_js.triggered.connect(self.__viewerSwitch)
-        self.actionChromium.triggered.connect(self.__viewerSwitch) #TODO: In späterer Version entfernen
         self.actionAlleSpaltenAbwaehlen.triggered.connect(self.__uncheckAllColumns)
         self.actionAlleSpaltenMarkieren.triggered.connect(self.__checkAllColumns)
-        self.browser.page().profile().downloadRequested.connect(self.__downloadRequested) #TODO Gemeinsam mit Chromiumvieweroption entfernen
         self.actionNeueVersion.triggered.connect(lambda triggered: open_url("https://openxjv.de"))
         self.actionXML_Validierung_XSD.triggered.connect(self.__openXSDValidator)
         self.actionAktion_erfragen.triggered.connect(self.__annotationSettingsSwitch)
@@ -1059,6 +1070,22 @@ class UI(QMainWindow, Ui_MainWindow):
         except Exception:
             pass
 
+    def __isInsideAllowedFolder(self, filepath):
+        """True, wenn filepath im Nachrichtenordner oder im eigenen Temp-Ordner liegt."""
+        real = os.path.normcase(os.path.realpath(filepath))
+        roots = [self.basedir, getattr(self.tempDir, 'name', None)]
+        for root in roots:
+            if not root:
+                continue
+            root = os.path.normcase(os.path.realpath(root))
+            try:
+                if os.path.commonpath([real, root]) == root:
+                    return True
+            except ValueError:
+                # Unterschiedliche Laufwerke unter Windows
+                continue
+        return False
+
     def __openFileInBrowser(self, filename):
         """Öffnet Datei im Browser-Viewer."""
         # Bestimme vollständigen Pfad - filename kann bereits absolut sein (z.B. konvertierte TIFF-Dateien)
@@ -1070,6 +1097,13 @@ class UI(QMainWindow, Ui_MainWindow):
         if not os.path.exists(filepath):
             self.statusBar.showMessage(f'Datei existiert nicht: {filename}')
             return
+
+        # Nur Dateien aus dem Ordner der Nachricht oder aus dem eigenen
+        # Temp-Ordner (konvertierte TIFF-Dateien) anzeigen. Dateinamen aus der
+        # Nachricht werden schon im Parser bereinigt; dies ist die zweite Sperre.
+        if not self.__isInsideAllowedFolder(filepath):
+            self.statusBar.showMessage(f'Datei liegt außerhalb des Nachrichtenordners: {filename}')
+            return
         
         # Bereits geladenes Dokument nicht erneut laden
         if self.loadedPDFpath == filepath:
@@ -1078,33 +1112,23 @@ class UI(QMainWindow, Ui_MainWindow):
         self.loadedPDFpath = filepath
         self.loadedPDFfilename = os.path.basename(filename)
 
-        # Plattformspezifische Pfadbehandlung
-        if sys.platform.lower().startswith('win'):
-            filePath = filepath.replace("\\", "/")
-        else:
-            filePath = filepath
-
         if filename.lower().endswith(".pdf"):
             viewer_mode = self.settings_manager.get_pdf_viewer()
             if viewer_mode == 'PDFjs':
                 # Verwende pdfjs_viewer für PDF.js-Modus
+                self.preview_view.clear()
+                self.viewerStack.setCurrentWidget(self.pdf_viewer)
                 self.pdf_viewer.load_pdf(filepath)
-            
-            #TODO: In späterer Version als PDF-Viewer entfernen    
-            elif viewer_mode == 'chromium': 
-                # Verwende Chromiums nativen PDF-Viewer (deprecated)
-                self.browser.setUrl(QUrl.fromLocalFile(filepath))
             else:
                 # Native - extern öffnen
                 self.__openFileExternal(filepath)
                 return
         else:
-            # Nicht-PDF-Dateien: Bilder, HTML, XML, Text - über Browser laden
+            # Nicht-PDF-Dateien: Bilder, HTML, XML, Text - in der abgeschotteten Vorschau
             # show_blank_page() behandelt ungespeicherte Annotationen und leert den PDF-Viewer.
             self.pdf_viewer.show_blank_page()
-            winslash = '/' if sys.platform.lower().startswith('win') else ''
-            self.url = "file://%s%s" % (winslash, filePath)
-            self.browser.setUrl(QUrl.fromUserInput(self.url))
+            self.viewerStack.setCurrentWidget(self.preview_view)
+            self.preview_view.show_file(filepath)
 
         self.statusBar.showMessage(f'Angezeigte Datei: {os.path.basename(filename)}')  
     
@@ -1225,23 +1249,6 @@ class UI(QMainWindow, Ui_MainWindow):
 
         self.statusBar.showMessage(message)
     
-    #TODO Gemeinsam mit Chromiumvieweroption entfernen
-    def __downloadRequested(self, download):
-        if self.downloadFolder != '':
-            startFolder = self.downloadFolder
-        else:
-            startFolder = download.downloadDirectory()
-
-        folder = QFileDialog.getExistingDirectory(self, 
-                                "Speicherort wählen",
-                                startFolder,
-                                QFileDialog.Option.ShowDirsOnly | QFileDialog.Option.DontResolveSymlinks)
-    
-        if folder:
-            download.setDownloadDirectory(folder)
-            self.downloadFolder = folder
-            download.accept()
-     
     # ========================================
     # ABSCHNITT 3: VERLAUFSVERWALTUNG
     # ========================================
@@ -1938,11 +1945,13 @@ class UI(QMainWindow, Ui_MainWindow):
     def __setInstanzenView(self):
         try:
             if self.akte.erweiterungen.get('openXJV_instanzdaten_klartext'):         
-                self.beteiligteText.setPlainText(self.akte.erweiterungen['openXJV_instanzdaten_klartext']['text'])
+                self.instanzenText.setPlainText(self.akte.erweiterungen['openXJV_instanzdaten_klartext']['text'])
                 return
         except AttributeError:
             pass
-        
+
+        # HTML nur aus der escapten Kopie der Daten bauen (seit 0.9.9)
+        akte = self.display_renderer.akte
         text=TextObject()
         singleValues=[        
             ['abteilung','<b>Abteilung:</b> %s<br>'],
@@ -1952,12 +1961,12 @@ class UI(QMainWindow, Ui_MainWindow):
             ['sachgebietszusatz','<b>Sachgebietszusatz:</b> %s<br>']     
         ]
                 
-        if self.akte.grunddaten.get('verfahrensnummer'):
-            text.add_line('<b><i>Verfahrensnummer</i></b>', self.akte.grunddaten['verfahrensnummer'])
+        if akte.grunddaten.get('verfahrensnummer'):
+            text.add_line('<b><i>Verfahrensnummer</i></b>', akte.grunddaten['verfahrensnummer'])
             
-        keys=list(self.akte.grunddaten['instanzen'].keys())
+        keys=list(akte.grunddaten['instanzen'].keys())
         for key in keys:
-            instanz=self.akte.grunddaten['instanzen'][key]
+            instanz=akte.grunddaten['instanzen'][key]
             hr='_______________________________________<br><br>'
             text.add_raw("%s<b>Instanz %s</b><br>%s<b><i>Instanzdaten</i></b><br>" % (hr, key, hr))       
             if instanz.get('auswahl_instanzbehoerde'):
@@ -1998,8 +2007,10 @@ class UI(QMainWindow, Ui_MainWindow):
         except AttributeError:
             pass
         
+        # HTML nur aus der escapten Kopie der Daten bauen (seit 0.9.9)
+        akte = self.display_renderer.akte
         text=TextObject()            
-        for beteiligung in self.akte.grunddaten['beteiligung']:
+        for beteiligung in akte.grunddaten['beteiligung']:
             text.add_line('<b>Beteiligtennummer</b>', beteiligung.get('beteiligtennummer'))
             
             if beteiligung['rolle']:
@@ -2215,9 +2226,10 @@ class UI(QMainWindow, Ui_MainWindow):
     def __setTerminDetailView(self, val):
         text=''
         uuid=self.termineTableView.item( val.row(), 0).text()
-        for termin in self.akte.termine:
+        # Vergleich mit der Original-UUID, Anzeige aus der escapten Kopie (seit 0.9.9)
+        for termin, termin_escaped in zip(self.akte.termine, self.display_renderer.akte.termine):
             if termin['uuid']==uuid:
-                text+=self.display_renderer.render_appointment(termin)
+                text+=self.display_renderer.render_appointment(termin_escaped)
 
         self.terminDetailView.setHtml(text) 
          
@@ -2232,29 +2244,11 @@ class UI(QMainWindow, Ui_MainWindow):
         if viewer_mode == 'PDFjs':
             # show_blank_page() behandelt ungespeicherte Annotationen intern.
             self.pdf_viewer.show_blank_page()
-        ''' TODO: In späterer Version entfernen
+            self.preview_view.clear()
+            self.viewerStack.setCurrentWidget(self.pdf_viewer)
         else:
-            # Für Chromium/Native-Modi: Lade HTML-Leerseite
-            urlPath = self.scriptRoot.replace("\\","/")
-            winslash = '/' if sys.platform.lower().startswith('win') else ''
-            blankPage = "file://%s%s/html/blank/blank.html" % (winslash, urlPath)
+            self.preview_view.clear()
 
-            self.url = blankPage
-
-            separators = ('?','&')
-            req_strings = []
-            if darkdetect.isDark():
-                req_strings.append('darkmode=True')
-
-            if unknown:
-                req_strings.append('unknown=True')
-
-            for req, no in zip(req_strings, range(len(req_strings))):
-                self.url += f'{separators[no]}{req}'
-
-            self.browser.setUrl(QUrl.fromUserInput(self.url))
-        '''
-              
     def __updateSelectedInhalt(self):
         val = self.inhaltView.currentIndex() 
         akte = self.akte 
@@ -2465,7 +2459,6 @@ class UI(QMainWindow, Ui_MainWindow):
         self.actionMetadaten.setChecked                  (self.settings_manager.get_bool('metadaten'))
         self.actionNotizen.setChecked                    (self.settings_manager.get_bool('notizen'))
         self.actionLeereSpaltenAusblenden.setChecked     (self.settings_manager.get_bool('leereSpalten'))
-        self.actionChromium.setChecked                   (self.settings_manager.get_pdf_viewer() == 'chromium') #TODO: In späterer Version entfernen
         self.actionnativ.setChecked                      (self.settings_manager.get_pdf_viewer() == 'nativ')
         self.actionGrosse_Schrift.setChecked             (self.settings_manager.get_bool('grosseSchrift'))
         self.actionAnwendungshinweise.setChecked         (self.settings_manager.get_bool('anwendungshinweise'))
@@ -2515,9 +2508,7 @@ class UI(QMainWindow, Ui_MainWindow):
         self.settings_manager.set_value('sucheAnzeigen', self.actionSucheAnzeigen.isChecked())
         self.settings_manager.set_value('dateiansichtLinksbuendig', self.actionDateitabelleLinksbuendig.isChecked())
 
-        if self.actionChromium.isChecked(): #TODO: In späterer Version entfernen
-            self.settings_manager.set_pdf_viewer('chromium')
-        elif self.actionnativ.isChecked():
+        if self.actionnativ.isChecked():
             self.settings_manager.set_pdf_viewer('nativ')
         else:
             self.settings_manager.set_pdf_viewer('PDFjs')
@@ -2551,33 +2542,21 @@ class UI(QMainWindow, Ui_MainWindow):
          
     def __viewerSwitch(self):
         """Activiert/Deaktiviert viewer selection options je nach ausgelöstem Ereignis."""
-        #TODO: Chromium in späterer Version entfernen
-        if self.actionChromium.isChecked() and self.actionChromium.isEnabled():
-            self.actionChromium.setEnabled(False)
-            self.actionPDF_js.setChecked(False)
-            self.actionPDF_js.setEnabled(True)
-            self.actionnativ.setChecked(False)
-            self.actionnativ.setEnabled(True)
-            self.pdf_viewer.setVisible(True)
-
-        elif self.actionnativ.isChecked() and self.actionnativ.isEnabled():
+        if self.actionnativ.isChecked() and self.actionnativ.isEnabled():
             self.actionnativ.setEnabled(False)
             self.actionPDF_js.setChecked(False)
             self.actionPDF_js.setEnabled(True)
-            self.actionChromium.setChecked(False) #TODO: In späterer Version entfernen
-            self.actionChromium.setEnabled(True) #TODO: In späterer Version entfernen
             # Load blank page to handle unsaved annotations before hiding
             self.pdf_viewer.show_blank_page()
-            self.pdf_viewer.setVisible(False)
+            self.preview_view.clear()
+            self.viewerStack.setVisible(False)
 
         else:
             self.actionPDF_js.setChecked(True)
             self.actionPDF_js.setEnabled(False)
-            self.actionChromium.setChecked(False) #TODO: In späterer Version entfernen
-            self.actionChromium.setEnabled(True) #TODO: In späterer Version entfernen
             self.actionnativ.setChecked(False)
             self.actionnativ.setEnabled(True)
-            self.pdf_viewer.setVisible(True)
+            self.viewerStack.setVisible(True)
 
         self.__updateSettings()
 
@@ -3011,6 +2990,8 @@ class UI(QMainWindow, Ui_MainWindow):
         msgBox.setIcon(icon)
         msgBox.setWindowTitle(title)
         msgBox.setStandardButtons(QMessageBox.StandardButton.Ok)       
+        # Meldungen nie als Rich Text interpretieren (können Pfade enthalten)
+        msgBox.setTextFormat(Qt.TextFormat.PlainText)
         msgBox.setText(message)
         if modal:
             msgBox.exec()

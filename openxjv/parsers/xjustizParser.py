@@ -22,6 +22,7 @@ from .GDS_Reader import Lookup
 import lxml.etree as ET 
 import re
 from os import path
+import ntpath
 import sys  
 import uuid
 
@@ -57,6 +58,20 @@ class parser321():
         self.beteiligtenverzeichnis={}
         return ET.parse(inputfile).getroot()
     
+    # Dateinamen aus der Nachricht sind nicht vertrauenswürdig: Ein Name wie
+    # "../../.ssh/id_rsa" oder "C:\\Users\\..." darf nicht aus dem Ordner der
+    # Nachricht herausführen. Übrig bleibt nur der letzte Namensbestandteil.
+    @staticmethod
+    def _safeFilename(name):
+        if not name:
+            return ''
+        name = name.replace('\x00', '')
+        # ntpath zerlegt "/" und "\\" sowie Laufwerksangaben ("C:")
+        name = ntpath.basename(name).strip()
+        if name in ('.', '..'):
+            return ''
+        return name
+
     # Setzt Namespace hinter /
     def _addNS(self, path, namespace=None):
         namespace = self._xj_ns if namespace is None else namespace
@@ -705,7 +720,7 @@ class parser321():
                 document['dateien']=[]
                 for datei in self._findAllElements('.//datei', element=documentNode):
                     dateiData={}
-                    dateiData['dateiname']     =self._findElementText('./dateiname', element=datei)
+                    dateiData['dateiname']     =self._safeFilename(self._findElementText('./dateiname', element=datei))
                     dateiData['versionsnummer']=self._findElementText('./versionsnummer', element=datei)
                     dateiData['bestandteil']   =self.lookup.xjustizValue ('GDS.Bestandteiltyp', self._findElementText("./bestandteil", element=datei , code=True), verNo = self._getListVersion("./bestandteil", element=datei))  
                     
@@ -1156,7 +1171,7 @@ class parser331(parser321):
                 document['dateien']=[]
                 for datei in self._findAllElements('.//datei', element=documentNode):
                     dateiData={}
-                    dateiData['dateiname']     =self._findElementText('./dateiname', element=datei)
+                    dateiData['dateiname']     =self._safeFilename(self._findElementText('./dateiname', element=datei))
                     dateiData['versionsnummer']=self._findElementText('./versionsnummer', element=datei)
                     dateiData['bestandteil']   =self.lookup.xjustizValue ('GDS.Bestandteiltyp', self._findElementText("./bestandteil", element=datei , code=True), verNo = self._getListVersion("./bestandteil", element=datei))  
                     
@@ -2353,7 +2368,7 @@ class parser240(parser321):
                 document['dateien']=[]
                 for datei in self._findAllElements('.//datei', element=documentNode):
                     dateiData={}
-                    dateiData['dateiname']     =self._findElementText('./dateiname', element=datei)
+                    dateiData['dateiname']     =self._safeFilename(self._findElementText('./dateiname', element=datei))
                     dateiData['versionsnummer']=self._findElementText('./versionsnummer', element=datei)
                     dateiData['bestandteil']   =self.lookup.xjustizValue ('GDS.Bestandteiltyp', self._findElementText("./bestandteil", element=datei , code=True), verNo = self._getListVersion("./bestandteil", element=datei))  
                     
@@ -2714,7 +2729,7 @@ class parser351(parser341):
                 document['dateien']=[]
                 for datei in self._findAllElements('.//datei', element=documentNode):
                     dateiData={}
-                    dateiData['dateiname']     =self._findElementText('./dateiname', element=datei)
+                    dateiData['dateiname']     =self._safeFilename(self._findElementText('./dateiname', element=datei))
                     dateiData['versionsnummer']=self._findElementText('./versionsnummer', element=datei)
                     dateiData['bestandteil']   =self.lookup.xjustizValue ('GDS.Bestandteiltyp', self._findElementText("./bestandteil", element=datei , code=True), verNo = self._getListVersion("./bestandteil", element=datei))  
                     
@@ -3095,7 +3110,7 @@ class parser362(parser351):
                 document['dateien']=[]
                 for datei in self._findAllElements('.//datei', element=documentNode):
                     dateiData={}
-                    dateiData['dateiname']     =self._findElementText('./dateiname', element=datei)
+                    dateiData['dateiname']     =self._safeFilename(self._findElementText('./dateiname', element=datei))
                     dateiData['versionsnummer']=self._findElementText('./versionsnummer', element=datei)
                     dateiData['bestandteil']   =self.lookup.xjustizValue ('GDS.Bestandteiltyp', self._findElementText("./bestandteil", element=datei , code=True), verNo = self._getListVersion("./bestandteil", element=datei))  
                     
