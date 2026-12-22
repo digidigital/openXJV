@@ -20,7 +20,7 @@ Was sich mit 0.9.9 ändert:
 * Der PDF-Viewer (pdfjs-viewer-pyside6 ab 1.5.0) zeigt nur noch PDF-Dateien an und hat keine Netzwerkzugriffe; in PDF-Dokumenten eingebettetes JavaScript wird nicht mehr ausgeführt.
 * Die veraltete Anzeigeoption „Chromium“ für PDF-Dateien wurde entfernt. Wer sie eingestellt hatte, nutzt automatisch wieder PDF.js; die Option „nativ“ (Öffnen im Standardprogramm) bleibt erhalten.
 
-Details: [SECURITY.md](SECURITY.md)
+Siehe auch: [SECURITY.md](SECURITY.md)
 
 ## Funktionen
 **openXJV unterstützt den XJustiz-Standard in den Versionen 3.6.2, 3.5.1, 3.4.1, 3.3.1, 3.2.1 sowie 2.4.1**. Es werden die wichtigsten Datentypen und Strukturen unterstützt - eine vollständige und abolut fehlerfreie Anzeige kann jedoch nicht garantiert werden. 
