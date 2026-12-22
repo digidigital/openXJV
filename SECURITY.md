@@ -25,6 +25,4 @@ distributions: PyPI, Windows installer, AppImage).
 **Severity:** medium to high – a single click on a document row is enough; no further
 interaction or confirmation is needed.
 
-
-
 **Credit.** Reported responsibly by external security researcher kta1kri https://github.com/kta1kri
