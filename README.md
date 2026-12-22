@@ -10,7 +10,7 @@ Dies ist z. B. **für die Akteneinsicht in Akten der Bundesanstalt für Arbeit (
 ## Sicherheitsupdate 0.9.9 – bitte aktualisieren
 **Version 0.9.9 schließt eine schwerwiegende Sicherheitslücke. Alle Nutzer früherer Versionen sollten umgehend aktualisieren.**
 
-Bis einschließlich Version 0.9.8 wurden HTML- und XML-Anhänge einer XJustiz-Nachricht in der Vorschau mit eingeschaltetem JavaScript und Zugriff auf lokale Dateien angezeigt. Ein präparierter Anhang konnte dadurch nach einem einzigen Klick auf die Dokumentenzeile Dateien lesen, auf die der angemeldete Benutzer Zugriff hat (z. B. andere Akten), und diese an einen fremden Server senden.
+Bis einschließlich Version 0.9.8 wurden HTML- und XML-Anhänge einer XJustiz-Nachricht in der Vorschau mit eingeschaltetem JavaScript und Zugriff auf lokale Dateien angezeigt. Ein präparierter Anhang entsprechender Dateitypen hätte somit nach einem einzigen Klick auf die Dokumentenzeile Dateien lesen können, auf die der angemeldete Benutzer Zugriff hat (z. B. andere Akten), und diese an einen fremden Server senden. Die Lücke wurde durch einen externen Security-Researcher gemeldet. Eine aktive Nutzung der Lücke ist nicht bekannt. Die Einschleusung entsprechender Schaddokumente in den elektronischen Rechtsverkehr ist aufgrund der überwiegenden Nutzung des nicht betroffenen PDF-Formats und eindeutig identifizierbaren Sender eher unwahrscheinlich. 
 
 Was sich mit 0.9.9 ändert:
 * Anhänge, die keine PDF-Dateien sind (HTML, XML, Text, Bilder), werden in einer eigenen, abgeschotteten Vorschau angezeigt: ohne JavaScript, ohne Zugriff auf andere lokale Dateien und ohne Netzwerkzugriffe.
