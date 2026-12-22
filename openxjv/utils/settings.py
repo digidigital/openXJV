@@ -67,7 +67,7 @@ class SettingsManager:
             'dateiansichtLinksbuendig': False,  # Linksbündige Dateitabelle
 
             # PDF-Viewer
-            'pdfViewer': 'PDFjs',  # PDFjs, chromium, or nativ
+            'pdfViewer': 'PDFjs',  # PDFjs or nativ
 
             # Updates
             'checkUpdates': True,  # Online nach Updates suchen
@@ -183,18 +183,23 @@ class SettingsManager:
         Get the configured PDF-Viewer.
 
         Returns:
-            Viewer name: 'PDFjs', 'chromium', or 'nativ'
+            Viewer name: 'PDFjs' or 'nativ'. The former 'chromium' option was
+            removed in 0.9.9; a stored 'chromium' is migrated to 'PDFjs'.
         """
-        return self.get_string('pdfViewer', 'PDFjs')
+        viewer = self.get_string('pdfViewer', 'PDFjs')
+        if viewer not in ('PDFjs', 'nativ'):
+            viewer = 'PDFjs'
+            self.set_value('pdfViewer', viewer)
+        return viewer
 
     def set_pdf_viewer(self, viewer: str) -> None:
         """
         Set the PDF-Viewer.
 
         Args:
-            viewer: Viewer name ('PDFjs', 'chromium', or 'nativ')
+            viewer: Viewer name ('PDFjs' or 'nativ')
         """
-        if viewer in ('PDFjs', 'chromium', 'nativ'):
+        if viewer in ('PDFjs', 'nativ'):
             self.set_value('pdfViewer', viewer)
 
     def _migrate_legacy_settings(self) -> None:

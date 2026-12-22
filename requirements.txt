@@ -9,4 +9,28 @@ pypdfium2
 pikepdf
 PySide6
 PySide6-Addons
-appdirs
+platformdirs>=3.0
+pdfjs-viewer-pyside6>=1.5.0
+# KI-Labor (LLM): Mindestversion 0.2.90 (stabile Jinja2ChatFormatter-Signatur).
+# Keine Obergrenze — Jinja2-Patch hat eigenen Fallback auf ChatML.
+# Installation mit GPU-Unterstützung:
+#   Vulkan: pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan
+#   CUDA:   pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu121
+# llama-cpp-python>=0.2.90
+
+# KI-Labor (OCR): rapidocr zieht kein onnxruntime als Pflicht-Dependency —
+# onnxruntime-Paket muss separat installiert werden (genau EINES davon):
+#
+#   Linux / macOS (CPU):
+onnxruntime
+#
+#   Linux / macOS (NVIDIA GPU, CUDA 12):
+#     pip install onnxruntime-gpu
+#
+#   Windows (AMD / Intel / NVIDIA GPU via DirectML, empfohlen):
+#onnxruntime-windowsml
+#
+# WICHTIG: nie onnxruntime und onnxruntime-gpu gleichzeitig installieren.
+# rapidocr fällt automatisch auf CPU zurück wenn kein GPU-Provider verfügbar ist.
+rapidocr>=3.7.0
+opencv-python-headless>=4.8.0

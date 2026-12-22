@@ -7,6 +7,21 @@ Dies ist z. B. **für die Akteneinsicht in Akten der Bundesanstalt für Arbeit (
 
 **Es eignet sich auch zur Anzeige beliebiger XJustiz-Datensätze der "Schriftgutübermittlung" über beA, eBO, beN, beBPo, etc.** 
 
+## Sicherheitsupdate 0.9.9 – bitte aktualisieren
+**Version 0.9.9 schließt eine schwerwiegende Sicherheitslücke. Alle Nutzer früherer Versionen sollten umgehend aktualisieren.**
+
+Bis einschließlich Version 0.9.8 wurden HTML- und XML-Anhänge einer XJustiz-Nachricht in der Vorschau mit eingeschaltetem JavaScript und Zugriff auf lokale Dateien angezeigt. Ein präparierter Anhang konnte dadurch nach einem einzigen Klick auf die Dokumentenzeile Dateien lesen, auf die der angemeldete Benutzer Zugriff hat (z. B. andere Akten), und diese an einen fremden Server senden.
+
+Was sich mit 0.9.9 ändert:
+* Anhänge, die keine PDF-Dateien sind (HTML, XML, Text, Bilder), werden in einer eigenen, abgeschotteten Vorschau angezeigt: ohne JavaScript, ohne Zugriff auf andere lokale Dateien und ohne Netzwerkzugriffe.
+* Links in solchen Anhängen werden erst nach Rückfrage im Standard-Browser geöffnet. In HTML-Anhängen eingebundene Bilder aus anderen Dateien oder aus dem Internet sowie XSLT-Stylesheets von XML-Anhängen werden nicht mehr geladen. Wer einen solchen Anhang vollständig sehen möchte, kann ihn weiterhin per Doppelklick mit dem Standardprogramm öffnen.
+* Dateinamen aus der XJustiz-Nachricht können nicht mehr auf Dateien außerhalb des Nachrichtenordners verweisen.
+* In den Grunddaten (Instanzen, Beteiligte, Termin-Details) werden Werte aus der Nachricht nur noch als Text angezeigt. Bisher konnte eine präparierte Nachricht dort Formatierungen und Bildverweise einschleusen; unter Linux und macOS ließ sich openXJV damit beim Öffnen der Nachricht zum Absturz bringen, unter Windows hätte ein Bildverweis eine Verbindung zu einem fremden Netzlaufwerk auslösen können.
+* Der PDF-Viewer (pdfjs-viewer-pyside6 ab 1.5.0) zeigt nur noch PDF-Dateien an und hat keine Netzwerkzugriffe; in PDF-Dokumenten eingebettetes JavaScript wird nicht mehr ausgeführt.
+* Die veraltete Anzeigeoption „Chromium“ für PDF-Dateien wurde entfernt. Wer sie eingestellt hatte, nutzt automatisch wieder PDF.js; die Option „nativ“ (Öffnen im Standardprogramm) bleibt erhalten.
+
+Details: [SECURITY.md](SECURITY.md)
+
 ## Funktionen
 **openXJV unterstützt den XJustiz-Standard in den Versionen 3.6.2, 3.5.1, 3.4.1, 3.3.1, 3.2.1 sowie 2.4.1**. Es werden die wichtigsten Datentypen und Strukturen unterstützt - eine vollständige und abolut fehlerfreie Anzeige kann jedoch nicht garantiert werden. 
 **Fachverfahren werden nicht unterstützt.**
